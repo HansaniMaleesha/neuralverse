@@ -1,0 +1,17 @@
+{
+  "name": "neuralverse-frontend",
+  "version": "1.0.0",
+  "description": "NeuralVerse — AI-Powered 3D Text Universe",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "three": "^0.169.0"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0"
+  }
+}
