@@ -1,7 +1,7 @@
 {
-  "name": "neuralverse-frontend",
+  "name": "dear-luna",
   "version": "1.0.0",
-  "description": "NeuralVerse — AI-Powered 3D Text Universe",
+  "description": "Dear Luna — A Sentient Magical Diary",
   "type": "module",
   "scripts": {
     "dev": "vite",

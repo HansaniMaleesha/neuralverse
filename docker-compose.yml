@@ -1,16 +1,17 @@
 version: "3.8"
 
 services:
-  # ── Backend (Python + FastAPI + NLP) ─────────────────────────────────────
+  # ── Backend ─────────────────────────────────────
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: neuralverse-backend
+    container_name: dear-luna-backend
     ports:
       - "8000:8000"
     environment:
       - PYTHONUNBUFFERED=1
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
       interval: 30s
@@ -19,23 +20,23 @@ services:
       start_period: 30s
     restart: unless-stopped
     networks:
-      - neuralverse
+      - dear-luna
 
-  # ── Frontend (Vite + Three.js → Nginx) ──────────────────────────────────
+  # ── Frontend ──────────────────────────────────
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    container_name: neuralverse-frontend
+    container_name: dear-luna-frontend
     ports:
-      - "3000:3000"
+      - "3001:3000"
     depends_on:
       backend:
         condition: service_healthy
     restart: unless-stopped
     networks:
-      - neuralverse
+      - dear-luna
 
 networks:
-  neuralverse:
+  dear-luna:
     driver: bridge

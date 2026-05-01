@@ -1,80 +1,51 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NeuralVerse — AI-Powered 3D Text Universe</title>
-  <meta name="description" content="Transform text into stunning 3D particle visualizations using NLP sentiment analysis, entity recognition, and emotion detection." />
-  <meta name="keywords" content="NLP, Three.js, sentiment analysis, AI visualization, text analysis" />
-  <meta name="author" content="NeuralVerse" />
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌌</text></svg>" />
-</head>
-<body>
-  <!-- Three.js Canvas -->
-  <div id="canvas-container"></div>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>The Diary</title>
+    <!-- Use a cursive/handwriting font to mimic the magical diary -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;500;600&family=Cinzel:wght@400;600&display=swap" rel="stylesheet">
+  </head>
+  <body>
+    <!-- 3D Background Canvas -->
+    <canvas id="magic-bg"></canvas>
+    <!-- Tinkerbell dust enabled -->
 
-  <!-- UI Layer -->
-  <div id="app-ui">
-    <!-- Header -->
-    <header class="header">
-      <div class="brand">
-        <div class="brand-icon">🧠</div>
-        <div>
-          <div class="brand-name">NeuralVerse</div>
-          <div class="brand-tag">AI Text Analysis Engine</div>
-        </div>
-      </div>
-      <div class="header-stats">
-        <div class="stat-item">
-          <span class="stat-dot"></span>
-          <span>NLP Engine Ready</span>
-        </div>
-      </div>
-    </header>
-
-    <!-- Welcome State -->
-    <div class="welcome-overlay" id="welcome-overlay">
-      <h1 class="welcome-title">NeuralVerse</h1>
-      <p class="welcome-subtitle">
-        Transform your text into a living 3D universe.<br/>
-        Powered by AI sentiment analysis, entity recognition, and emotion detection.
-      </p>
-      <p class="welcome-hint">↓ Paste your text below to begin ↓</p>
+    <!-- Landing Page Overlay -->
+    <div id="landing-page">
+      <h1 class="glow-title">Dear Luna</h1>
+      <p class="slogan">Whisper your thoughts to the moon.</p>
+      <button id="open-diary-btn">Open Diary</button>
     </div>
 
-    <!-- Text Stats (left side) -->
-    <div class="text-stats" id="text-stats"></div>
-
-    <!-- Results Panel (right side) -->
-    <div class="results-panel" id="results-panel"></div>
-
-    <!-- Input Panel (bottom) -->
-    <div class="input-panel" id="input-panel">
-      <div class="input-header">
-        <span class="input-label">
-          <span class="icon">✍️</span>
-          Input Text
-        </span>
-        <span class="char-count" id="char-count">0 / 10,000</span>
+    <div id="diary-container" class="hidden-diary">
+      <div id="diary-header">
+        <h1>Dear Luna</h1>
+        <p class="subtitle">Whisper your thoughts to the moon.</p>
       </div>
-      <textarea
-        id="text-input"
-        placeholder="Paste or type any text here — a news article, poem, tweet, essay, or story..."
-        spellcheck="false"
-      ></textarea>
-      <div class="input-footer">
-        <div class="input-hints">
-          <span class="hint"><kbd>Ctrl</kbd>+<kbd>Enter</kbd> Analyze</span>
-          <span class="hint"><kbd>Ctrl</kbd>+<kbd>L</kbd> Clear</span>
+
+      <div id="diary-pages">
+        <div id="chat-history">
+          <!-- Chat messages will be injected here -->
+          <div class="message diary-message ink-fade-in">
+            <p>Hello. My name is... what is yours?</p>
+          </div>
         </div>
-        <button class="analyze-btn" id="analyze-btn">
-          <span class="btn-text">🚀 Analyze</span>
-          <span class="spinner"></span>
+      </div>
+
+      <div id="diary-input-area">
+        <textarea id="text-input" placeholder="Write in the diary..." rows="1"></textarea>
+        <button id="write-btn">
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m22 2-7 20-4-9-9-4Z"/>
+            <path d="M22 2 11 13"/>
+          </svg>
         </button>
       </div>
     </div>
-  </div>
-
-  <script type="module" src="/src/main.js"></script>
-</body>
+    <script type="module" src="/src/main.js"></script>
+  </body>
 </html>

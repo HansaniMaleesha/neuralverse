@@ -1,545 +1,290 @@
-/**
- * NeuralVerse — Three.js 3D Scene Engine
- * Creates and manages the particle universe visualization.
- */
+import * as THREE from 'three';
 
-import * as THREE from "three";
-import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+export function initScene() {
+    const canvas = document.querySelector('#magic-bg');
+    if (!canvas) return;
 
-// ── Constants ────────────────────────────────────────────────────────────────
-const AMBIENT_PARTICLE_COUNT = 3000;
-const NLP_PARTICLE_COUNT = 2000;
-const ENTITY_PARTICLE_COUNT = 200;
-const FIELD_SIZE = 50;
+    const scene = new THREE.Scene();
+    // Dark fog to blend elements in the distance
+    scene.fog = new THREE.FogExp2(0x050505, 0.015);
 
-// ── Emotion → Color mapping ─────────────────────────────────────────────────
-const EMOTION_COLORS = {
-  joy: new THREE.Color("#FFD700"),
-  sadness: new THREE.Color("#4A90D9"),
-  anger: new THREE.Color("#FF4444"),
-  fear: new THREE.Color("#9B59B6"),
-  surprise: new THREE.Color("#FF69B4"),
-  trust: new THREE.Color("#2ECC71"),
-  anticipation: new THREE.Color("#F39C12"),
-  disgust: new THREE.Color("#795548"),
-};
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+    camera.position.z = 30;
 
-const SENTIMENT_COLORS = {
-  positive: new THREE.Color("#34D399"),
-  neutral: new THREE.Color("#94A3B8"),
-  negative: new THREE.Color("#F43F5E"),
-};
+    const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(window.devicePixelRatio);
 
-export class NeuralScene {
-  constructor(container) {
-    this.container = container;
-    this.clock = new THREE.Clock();
-    this.mouse = new THREE.Vector2(0, 0);
-    this.analysisData = null;
-    this.targetPositions = null;
-    this.targetColors = null;
-    this.isTransitioning = false;
-    this.transitionProgress = 0;
-
-    this._init();
-    this._createAmbientParticles();
-    this._createNLPParticles();
-    this._createConnectionLines();
-    this._addEventListeners();
-    this._animate();
-  }
-
-  _init() {
-    // Renderer
-    this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      alpha: true,
-      powerPreference: "high-performance",
+    // ── Floating Candles ──────────────────────────────────────────────────
+    const candles = [];
+    const candleGeometry = new THREE.CylinderGeometry(0.4, 0.4, 3.5, 16);
+    const candleMaterial = new THREE.MeshStandardMaterial({ 
+        color: 0xfff5e6, 
+        roughness: 0.9,
+        emissive: 0x221100 
     });
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.renderer.setClearColor(0x0a0a0f, 1);
-    this.container.appendChild(this.renderer.domElement);
 
-    // Scene
-    this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2(0x0a0a0f, 0.008);
+    for (let i = 0; i < 20; i++) {
+        const candleGroup = new THREE.Group();
+        
+        const candleMesh = new THREE.Mesh(candleGeometry, candleMaterial);
+        candleGroup.add(candleMesh);
 
-    // Camera
-    this.camera = new THREE.PerspectiveCamera(
-      60,
-      window.innerWidth / window.innerHeight,
-      0.1,
-      200
-    );
-    this.camera.position.set(0, 5, 35);
+        // Candle flame
+        const flameGeometry = new THREE.ConeGeometry(0.3, 1.2, 8);
+        const flameMaterial = new THREE.MeshBasicMaterial({ color: 0xffbb33 });
+        const flame = new THREE.Mesh(flameGeometry, flameMaterial);
+        flame.position.y = 2.2;
+        candleGroup.add(flame);
 
-    // Controls
-    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.enableDamping = true;
-    this.controls.dampingFactor = 0.05;
-    this.controls.enablePan = false;
-    this.controls.minDistance = 10;
-    this.controls.maxDistance = 80;
-    this.controls.autoRotate = true;
-    this.controls.autoRotateSpeed = 0.3;
+        // Candle light
+        const light = new THREE.PointLight(0xffaa00, 2.5, 25);
+        light.position.y = 2.5;
+        candleGroup.add(light);
 
-    // Lights
-    const ambientLight = new THREE.AmbientLight(0x404060, 0.5);
-    this.scene.add(ambientLight);
+        // Random position
+        candleGroup.position.x = (Math.random() - 0.5) * 90;
+        candleGroup.position.y = (Math.random() - 0.5) * 60;
+        candleGroup.position.z = (Math.random() - 0.5) * 60 - 15;
+        
+        // Random drift factors
+        candleGroup.userData = {
+            speed: Math.random() * 0.02 + 0.01,
+            offset: Math.random() * Math.PI * 2,
+            baseY: candleGroup.position.y
+        };
 
-    const pointLight1 = new THREE.PointLight(0x7c3aed, 2, 100);
-    pointLight1.position.set(20, 20, 20);
-    this.scene.add(pointLight1);
-
-    const pointLight2 = new THREE.PointLight(0x06b6d4, 1.5, 100);
-    pointLight2.position.set(-20, -10, -20);
-    this.scene.add(pointLight2);
-  }
-
-  // ── Ambient Background Particles ────────────────────────────────────────
-  _createAmbientParticles() {
-    const geometry = new THREE.BufferGeometry();
-    const positions = new Float32Array(AMBIENT_PARTICLE_COUNT * 3);
-    const colors = new Float32Array(AMBIENT_PARTICLE_COUNT * 3);
-    const sizes = new Float32Array(AMBIENT_PARTICLE_COUNT);
-
-    const baseColors = [
-      new THREE.Color("#7c3aed"),
-      new THREE.Color("#06b6d4"),
-      new THREE.Color("#f43f5e"),
-      new THREE.Color("#34d399"),
-      new THREE.Color("#fbbf24"),
-    ];
-
-    for (let i = 0; i < AMBIENT_PARTICLE_COUNT; i++) {
-      const i3 = i * 3;
-
-      // Distribute in a sphere
-      const radius = FIELD_SIZE * (0.5 + Math.random() * 0.5);
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(2 * Math.random() - 1);
-
-      positions[i3] = radius * Math.sin(phi) * Math.cos(theta);
-      positions[i3 + 1] = radius * Math.sin(phi) * Math.sin(theta);
-      positions[i3 + 2] = radius * Math.cos(phi);
-
-      // Random color from palette
-      const color = baseColors[Math.floor(Math.random() * baseColors.length)];
-      colors[i3] = color.r;
-      colors[i3 + 1] = color.g;
-      colors[i3 + 2] = color.b;
-
-      sizes[i] = Math.random() * 2 + 0.5;
+        scene.add(candleGroup);
+        candles.push(candleGroup);
     }
 
-    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-    geometry.setAttribute("size", new THREE.BufferAttribute(sizes, 1));
+    // ── Magical Sparks (Upward) ──────────────────────────────────────────
+    const sparksGeometry = new THREE.BufferGeometry();
+    const sparksCount = 400;
+    const sparksPositions = new Float32Array(sparksCount * 3);
+    const sparksVelocities = [];
 
-    const material = new THREE.PointsMaterial({
-      size: 0.15,
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.4,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      sizeAttenuation: true,
-    });
-
-    this.ambientParticles = new THREE.Points(geometry, material);
-    this.scene.add(this.ambientParticles);
-  }
-
-  // ── NLP Analysis Particles (main visualization) ─────────────────────────
-  _createNLPParticles() {
-    const geometry = new THREE.BufferGeometry();
-    const positions = new Float32Array(NLP_PARTICLE_COUNT * 3);
-    const colors = new Float32Array(NLP_PARTICLE_COUNT * 3);
-    const sizes = new Float32Array(NLP_PARTICLE_COUNT);
-    const originalPositions = new Float32Array(NLP_PARTICLE_COUNT * 3);
-
-    // Initial state: clustered in center with slight dispersion
-    const defaultColor = new THREE.Color("#7c3aed");
-    for (let i = 0; i < NLP_PARTICLE_COUNT; i++) {
-      const i3 = i * 3;
-      const r = 8 * Math.cbrt(Math.random());
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(2 * Math.random() - 1);
-
-      positions[i3] = r * Math.sin(phi) * Math.cos(theta);
-      positions[i3 + 1] = r * Math.sin(phi) * Math.sin(theta);
-      positions[i3 + 2] = r * Math.cos(phi);
-
-      originalPositions[i3] = positions[i3];
-      originalPositions[i3 + 1] = positions[i3 + 1];
-      originalPositions[i3 + 2] = positions[i3 + 2];
-
-      colors[i3] = defaultColor.r;
-      colors[i3 + 1] = defaultColor.g;
-      colors[i3 + 2] = defaultColor.b;
-
-      sizes[i] = Math.random() * 3 + 1;
+    for (let i = 0; i < sparksCount * 3; i += 3) {
+        sparksPositions[i] = (Math.random() - 0.5) * 120;
+        sparksPositions[i+1] = (Math.random() - 0.5) * 100;
+        sparksPositions[i+2] = (Math.random() - 0.5) * 80;
+        sparksVelocities.push({
+            y: Math.random() * 0.06 + 0.02,
+            x: (Math.random() - 0.5) * 0.03
+        });
     }
+    sparksGeometry.setAttribute('position', new THREE.BufferAttribute(sparksPositions, 3));
+    
+    // Create circular particle texture for sparks
+    const canvas2D = document.createElement('canvas');
+    canvas2D.width = 16;
+    canvas2D.height = 16;
+    const ctx = canvas2D.getContext('2d');
+    const gradient = ctx.createRadialGradient(8, 8, 0, 8, 8, 8);
+    gradient.addColorStop(0, 'rgba(255, 255, 255, 1)');
+    gradient.addColorStop(0.2, 'rgba(110, 231, 183, 1)'); // Slytherin green sparks
+    gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 16, 16);
+    const sparkTexture = new THREE.CanvasTexture(canvas2D);
 
-    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-    geometry.setAttribute("size", new THREE.BufferAttribute(sizes, 1));
+    const sparksMaterial = new THREE.PointsMaterial({
+        size: 0.8,
+        map: sparkTexture,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+    });
+    const sparks = new THREE.Points(sparksGeometry, sparksMaterial);
+    scene.add(sparks);
 
-    this.nlpOriginalPositions = originalPositions;
+    // ── Floating Petals / Feathers (Downward) ────────────────────────────
+    const petalsGeometry = new THREE.BufferGeometry();
+    const petalsCount = 150;
+    const petalsPositions = new Float32Array(petalsCount * 3);
+    const petalsVelocities = [];
 
-    const material = new THREE.PointsMaterial({
-      size: 0.25,
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.7,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      sizeAttenuation: true,
+    for (let i = 0; i < petalsCount * 3; i += 3) {
+        petalsPositions[i] = (Math.random() - 0.5) * 120;
+        petalsPositions[i+1] = (Math.random() - 0.5) * 100 + 50; // Start higher
+        petalsPositions[i+2] = (Math.random() - 0.5) * 60;
+        petalsVelocities.push({
+            y: -(Math.random() * 0.03 + 0.01),
+            x: (Math.random() - 0.5) * 0.05
+        });
+    }
+    petalsGeometry.setAttribute('position', new THREE.BufferAttribute(petalsPositions, 3));
+    
+    // Create petal texture
+    const petalCanvas = document.createElement('canvas');
+    petalCanvas.width = 32;
+    petalCanvas.height = 32;
+    const pctx = petalCanvas.getContext('2d');
+    pctx.fillStyle = 'rgba(220, 220, 220, 0.7)'; // White/grey feather-like
+    pctx.beginPath();
+    pctx.ellipse(16, 16, 4, 14, Math.PI / 4, 0, 2 * Math.PI);
+    pctx.fill();
+    const petalTexture = new THREE.CanvasTexture(petalCanvas);
+
+    const petalsMaterial = new THREE.PointsMaterial({
+        size: 2.5,
+        map: petalTexture,
+        transparent: true,
+        opacity: 0.6,
+        depthWrite: false
+    });
+    const petals = new THREE.Points(petalsGeometry, petalsMaterial);
+    scene.add(petals);
+
+    // ── Mouse Magic Dust (Tinkerbell) ────────────────────────────────────
+    const mouseDustCount = 500;
+    const mouseDustGeometry = new THREE.BufferGeometry();
+    const mouseDustPositions = new Float32Array(mouseDustCount * 3);
+    const mouseDustLifetimes = new Float32Array(mouseDustCount);
+    const mouseDustVelocities = [];
+
+    for (let i = 0; i < mouseDustCount; i++) {
+        mouseDustPositions[i * 3] = 9999; // Hide initially
+        mouseDustLifetimes[i] = 0;
+        mouseDustVelocities.push({ x: 0, y: 0 });
+    }
+    mouseDustGeometry.setAttribute('position', new THREE.BufferAttribute(mouseDustPositions, 3));
+    mouseDustGeometry.setAttribute('lifetime', new THREE.BufferAttribute(mouseDustLifetimes, 1));
+
+    // Custom shader material for fading dust
+    const mouseDustMaterial = new THREE.ShaderMaterial({
+        uniforms: {
+            color: { value: new THREE.Color(0xffea00) }, // Bright glowing gold Tinkerbell color
+            pointTexture: { value: sparkTexture } // Reusing spark texture
+        },
+        vertexShader: `
+            attribute float lifetime;
+            varying float vLifetime;
+            void main() {
+                vLifetime = lifetime;
+                vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+                gl_PointSize = (40.0 * lifetime) * (30.0 / -mvPosition.z);
+                gl_Position = projectionMatrix * mvPosition;
+            }
+        `,
+        fragmentShader: `
+            uniform vec3 color;
+            uniform sampler2D pointTexture;
+            varying float vLifetime;
+            void main() {
+                if (vLifetime <= 0.0) discard;
+                vec4 texColor = texture2D(pointTexture, gl_PointCoord);
+                gl_FragColor = vec4(color, texColor.a * vLifetime);
+            }
+        `,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        transparent: true
     });
 
-    this.nlpParticles = new THREE.Points(geometry, material);
-    this.scene.add(this.nlpParticles);
-  }
+    const mouseDust = new THREE.Points(mouseDustGeometry, mouseDustMaterial);
+    scene.add(mouseDust);
 
-  // ── Connection Lines ────────────────────────────────────────────────────
-  _createConnectionLines() {
-    const geometry = new THREE.BufferGeometry();
-    const maxLines = 100;
-    const positions = new Float32Array(maxLines * 6); // 2 vertices per line * 3 components
-    const colors = new Float32Array(maxLines * 6);
+    let dustIndex = 0;
+    window.addEventListener('mousemove', (e) => {
+        // Convert screen coordinates to world coordinates on z=10 plane (closer to camera)
+        const vFOV = THREE.MathUtils.degToRad(camera.fov);
+        const distance = camera.position.z - 10;
+        const heightAtZ10 = 2 * Math.tan(vFOV / 2) * distance;
+        const widthAtZ10 = heightAtZ10 * camera.aspect;
 
-    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-    geometry.setDrawRange(0, 0);
+        const normalizedX = (e.clientX / window.innerWidth) * 2 - 1;
+        const normalizedY = -(e.clientY / window.innerHeight) * 2 + 1;
 
-    const material = new THREE.LineBasicMaterial({
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.15,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
+        const mouseX = (normalizedX * widthAtZ10) / 2;
+        const mouseY = (normalizedY * heightAtZ10) / 2;
 
-    this.connectionLines = new THREE.LineSegments(geometry, material);
-    this.scene.add(this.connectionLines);
-  }
-
-  // ── Update visualization from NLP data ──────────────────────────────────
-  updateFromAnalysis(data) {
-    this.analysisData = data;
-    this._computeTargetState(data);
-    this.isTransitioning = true;
-    this.transitionProgress = 0;
-    this._updateConnectionLines(data);
-  }
-
-  _computeTargetState(data) {
-    const positions = new Float32Array(NLP_PARTICLE_COUNT * 3);
-    const colors = new Float32Array(NLP_PARTICLE_COUNT * 3);
-
-    const { sentiment, emotions, entities } = data;
-
-    // Get dominant emotions (top 3)
-    const topEmotions = emotions
-      .filter((e) => e.score > 0.1)
-      .slice(0, 4);
-
-    // Split particles into groups
-    const emotionGroupSize = Math.floor(NLP_PARTICLE_COUNT * 0.6);
-    const sentimentGroupSize = Math.floor(NLP_PARTICLE_COUNT * 0.25);
-    const entityGroupSize = NLP_PARTICLE_COUNT - emotionGroupSize - sentimentGroupSize;
-
-    let idx = 0;
-
-    // ── Emotion clusters ──
-    if (topEmotions.length > 0) {
-      const perEmotion = Math.floor(emotionGroupSize / topEmotions.length);
-      topEmotions.forEach((emotion, eIdx) => {
-        const emotionColor =
-          EMOTION_COLORS[emotion.name] || new THREE.Color("#7c3aed");
-        const clusterAngle = (eIdx / topEmotions.length) * Math.PI * 2;
-        const clusterDist = 8 + emotion.score * 6;
-        const cx = Math.cos(clusterAngle) * clusterDist;
-        const cz = Math.sin(clusterAngle) * clusterDist;
-        const clusterRadius = 3 + emotion.score * 4;
-
-        for (let i = 0; i < perEmotion && idx < emotionGroupSize; i++, idx++) {
-          const i3 = idx * 3;
-          const r = clusterRadius * Math.cbrt(Math.random());
-          const theta = Math.random() * Math.PI * 2;
-          const phi = Math.acos(2 * Math.random() - 1);
-
-          positions[i3] = cx + r * Math.sin(phi) * Math.cos(theta);
-          positions[i3 + 1] = r * Math.sin(phi) * Math.sin(theta);
-          positions[i3 + 2] = cz + r * Math.cos(phi);
-
-          // Vary the color slightly
-          const variation = 0.9 + Math.random() * 0.2;
-          colors[i3] = emotionColor.r * variation;
-          colors[i3 + 1] = emotionColor.g * variation;
-          colors[i3 + 2] = emotionColor.b * variation;
+        // Emit a few dust particles per movement
+        for(let j = 0; j < 3; j++) {
+            dustIndex = (dustIndex + 1) % mouseDustCount;
+            mouseDustPositions[dustIndex * 3] = mouseX + (Math.random() - 0.5) * 1.5;
+            mouseDustPositions[dustIndex * 3 + 1] = mouseY + (Math.random() - 0.5) * 1.5;
+            mouseDustPositions[dustIndex * 3 + 2] = 10; // Slightly in front of other elements
+            mouseDustLifetimes[dustIndex] = 1.0; // Full life
+            
+            // Random scatter velocity
+            mouseDustVelocities[dustIndex].x = (Math.random() - 0.5) * 0.15;
+            mouseDustVelocities[dustIndex].y = (Math.random() - 0.5) * 0.15 - 0.05; // Slight gravity pulling down
         }
-      });
-    }
-
-    // Fill remaining emotion slots
-    while (idx < emotionGroupSize) {
-      const i3 = idx * 3;
-      const defaultColor = EMOTION_COLORS.trust;
-      const r = 6 * Math.cbrt(Math.random());
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(2 * Math.random() - 1);
-      positions[i3] = r * Math.sin(phi) * Math.cos(theta);
-      positions[i3 + 1] = r * Math.sin(phi) * Math.sin(theta);
-      positions[i3 + 2] = r * Math.cos(phi);
-      colors[i3] = defaultColor.r;
-      colors[i3 + 1] = defaultColor.g;
-      colors[i3 + 2] = defaultColor.b;
-      idx++;
-    }
-
-    // ── Sentiment ring ──
-    const sentimentColor = SENTIMENT_COLORS[sentiment.label] || SENTIMENT_COLORS.neutral;
-    const ringRadius = 16 + Math.abs(sentiment.compound) * 5;
-    for (let i = 0; i < sentimentGroupSize; i++, idx++) {
-      const i3 = idx * 3;
-      const angle = (i / sentimentGroupSize) * Math.PI * 2;
-      const ringVariation = (Math.random() - 0.5) * 2;
-
-      positions[i3] = Math.cos(angle) * (ringRadius + ringVariation);
-      positions[i3 + 1] = (Math.random() - 0.5) * 3;
-      positions[i3 + 2] = Math.sin(angle) * (ringRadius + ringVariation);
-
-      const variation = 0.85 + Math.random() * 0.3;
-      colors[i3] = sentimentColor.r * variation;
-      colors[i3 + 1] = sentimentColor.g * variation;
-      colors[i3 + 2] = sentimentColor.b * variation;
-    }
-
-    // ── Entity nodes ──
-    const entityCount = Math.min(entities.length, 8);
-    const perEntity = entityCount > 0 ? Math.floor(entityGroupSize / entityCount) : 0;
-
-    for (let e = 0; e < entityCount; e++) {
-      const entity = entities[e];
-      const entityColor = new THREE.Color(entity.color);
-      const angle =
-        (e / entityCount) * Math.PI * 2 + Math.PI / 4;
-      const dist = 12;
-      const ecx = Math.cos(angle) * dist;
-      const ecy = 4 + (e % 3) * 3;
-      const ecz = Math.sin(angle) * dist;
-
-      for (let i = 0; i < perEntity && idx < NLP_PARTICLE_COUNT; i++, idx++) {
-        const i3 = idx * 3;
-        const r = 2 * Math.cbrt(Math.random());
-        const theta = Math.random() * Math.PI * 2;
-        const phi = Math.acos(2 * Math.random() - 1);
-
-        positions[i3] = ecx + r * Math.sin(phi) * Math.cos(theta);
-        positions[i3 + 1] = ecy + r * Math.sin(phi) * Math.sin(theta);
-        positions[i3 + 2] = ecz + r * Math.cos(phi);
-
-        colors[i3] = entityColor.r;
-        colors[i3 + 1] = entityColor.g;
-        colors[i3 + 2] = entityColor.b;
-      }
-    }
-
-    // Fill remaining
-    while (idx < NLP_PARTICLE_COUNT) {
-      const i3 = idx * 3;
-      const r = 10 * Math.cbrt(Math.random());
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(2 * Math.random() - 1);
-      positions[i3] = r * Math.sin(phi) * Math.cos(theta);
-      positions[i3 + 1] = r * Math.sin(phi) * Math.sin(theta);
-      positions[i3 + 2] = r * Math.cos(phi);
-      colors[i3] = 0.49;
-      colors[i3 + 1] = 0.23;
-      colors[i3 + 2] = 0.93;
-      idx++;
-    }
-
-    this.targetPositions = positions;
-    this.targetColors = colors;
-  }
-
-  _updateConnectionLines(data) {
-    const { entities } = data;
-    if (entities.length < 2) {
-      this.connectionLines.geometry.setDrawRange(0, 0);
-      return;
-    }
-
-    const positions = this.connectionLines.geometry.attributes.position.array;
-    const colors = this.connectionLines.geometry.attributes.color.array;
-    let lineIdx = 0;
-
-    const entityCount = Math.min(entities.length, 8);
-
-    // Connect each entity to its neighbors
-    for (let i = 0; i < entityCount && lineIdx < 100; i++) {
-      for (let j = i + 1; j < entityCount && lineIdx < 100; j++) {
-        const angle1 = (i / entityCount) * Math.PI * 2 + Math.PI / 4;
-        const angle2 = (j / entityCount) * Math.PI * 2 + Math.PI / 4;
-        const dist = 12;
-
-        const p = lineIdx * 6;
-        positions[p] = Math.cos(angle1) * dist;
-        positions[p + 1] = 4 + (i % 3) * 3;
-        positions[p + 2] = Math.sin(angle1) * dist;
-        positions[p + 3] = Math.cos(angle2) * dist;
-        positions[p + 4] = 4 + (j % 3) * 3;
-        positions[p + 5] = Math.sin(angle2) * dist;
-
-        const c1 = new THREE.Color(entities[i].color);
-        const c2 = new THREE.Color(entities[j].color);
-        colors[p] = c1.r;
-        colors[p + 1] = c1.g;
-        colors[p + 2] = c1.b;
-        colors[p + 3] = c2.r;
-        colors[p + 4] = c2.g;
-        colors[p + 5] = c2.b;
-
-        lineIdx++;
-      }
-    }
-
-    this.connectionLines.geometry.attributes.position.needsUpdate = true;
-    this.connectionLines.geometry.attributes.color.needsUpdate = true;
-    this.connectionLines.geometry.setDrawRange(0, lineIdx * 2);
-  }
-
-  // ── Animation Loop ──────────────────────────────────────────────────────
-  _animate() {
-    requestAnimationFrame(() => this._animate());
-
-    const elapsed = this.clock.getElapsedTime();
-    const delta = this.clock.getDelta();
-
-    // Ambient particle drift
-    this._animateAmbient(elapsed);
-
-    // NLP particle transition + organic motion
-    this._animateNLP(elapsed, delta);
-
-    // Controls
-    this.controls.update();
-
-    // Render
-    this.renderer.render(this.scene, this.camera);
-  }
-
-  _animateAmbient(time) {
-    const positions = this.ambientParticles.geometry.attributes.position.array;
-    for (let i = 0; i < AMBIENT_PARTICLE_COUNT; i++) {
-      const i3 = i * 3;
-      // Slow organic drift
-      positions[i3] += Math.sin(time * 0.1 + i * 0.01) * 0.003;
-      positions[i3 + 1] += Math.cos(time * 0.08 + i * 0.02) * 0.003;
-      positions[i3 + 2] += Math.sin(time * 0.12 + i * 0.015) * 0.002;
-    }
-    this.ambientParticles.geometry.attributes.position.needsUpdate = true;
-    this.ambientParticles.rotation.y = time * 0.01;
-  }
-
-  _animateNLP(time, delta) {
-    const positions = this.nlpParticles.geometry.attributes.position.array;
-    const colors = this.nlpParticles.geometry.attributes.color.array;
-
-    if (this.isTransitioning && this.targetPositions && this.targetColors) {
-      // Smooth transition to target state
-      this.transitionProgress = Math.min(1, this.transitionProgress + delta * 1.2);
-      const t = this._easeOutExpo(this.transitionProgress);
-
-      for (let i = 0; i < NLP_PARTICLE_COUNT; i++) {
-        const i3 = i * 3;
-        // Position interpolation
-        positions[i3] += (this.targetPositions[i3] - positions[i3]) * t * 0.05;
-        positions[i3 + 1] += (this.targetPositions[i3 + 1] - positions[i3 + 1]) * t * 0.05;
-        positions[i3 + 2] += (this.targetPositions[i3 + 2] - positions[i3 + 2]) * t * 0.05;
-
-        // Color interpolation
-        colors[i3] += (this.targetColors[i3] - colors[i3]) * t * 0.08;
-        colors[i3 + 1] += (this.targetColors[i3 + 1] - colors[i3 + 1]) * t * 0.08;
-        colors[i3 + 2] += (this.targetColors[i3 + 2] - colors[i3 + 2]) * t * 0.08;
-      }
-
-      if (this.transitionProgress >= 1) {
-        this.isTransitioning = false;
-      }
-    }
-
-    // Organic breathing motion (always)
-    for (let i = 0; i < NLP_PARTICLE_COUNT; i++) {
-      const i3 = i * 3;
-      const offset = i * 0.3;
-      positions[i3] += Math.sin(time * 0.5 + offset) * 0.008;
-      positions[i3 + 1] += Math.cos(time * 0.4 + offset) * 0.008;
-      positions[i3 + 2] += Math.sin(time * 0.6 + offset) * 0.006;
-    }
-
-    this.nlpParticles.geometry.attributes.position.needsUpdate = true;
-    this.nlpParticles.geometry.attributes.color.needsUpdate = true;
-
-    // Gentle overall rotation
-    this.nlpParticles.rotation.y = time * 0.02;
-  }
-
-  _easeOutExpo(t) {
-    return t === 1 ? 1 : 1 - Math.pow(2, -10 * t);
-  }
-
-  // ── Reset ──────────────────────────────────────────────────────────────
-  reset() {
-    this.analysisData = null;
-    const defaultColor = new THREE.Color("#7c3aed");
-
-    // Create reset targets
-    const positions = new Float32Array(NLP_PARTICLE_COUNT * 3);
-    const colors = new Float32Array(NLP_PARTICLE_COUNT * 3);
-
-    for (let i = 0; i < NLP_PARTICLE_COUNT; i++) {
-      const i3 = i * 3;
-      const r = 8 * Math.cbrt(Math.random());
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(2 * Math.random() - 1);
-
-      positions[i3] = r * Math.sin(phi) * Math.cos(theta);
-      positions[i3 + 1] = r * Math.sin(phi) * Math.sin(theta);
-      positions[i3 + 2] = r * Math.cos(phi);
-
-      colors[i3] = defaultColor.r;
-      colors[i3 + 1] = defaultColor.g;
-      colors[i3 + 2] = defaultColor.b;
-    }
-
-    this.targetPositions = positions;
-    this.targetColors = colors;
-    this.isTransitioning = true;
-    this.transitionProgress = 0;
-
-    this.connectionLines.geometry.setDrawRange(0, 0);
-  }
-
-  // ── Event Listeners ─────────────────────────────────────────────────────
-  _addEventListeners() {
-    window.addEventListener("resize", () => {
-      this.camera.aspect = window.innerWidth / window.innerHeight;
-      this.camera.updateProjectionMatrix();
-      this.renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
-    window.addEventListener("mousemove", (e) => {
-      this.mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
-      this.mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
-    });
-  }
+    // Ambient light
+    scene.add(new THREE.AmbientLight(0x111122));
 
-  dispose() {
-    this.renderer.dispose();
-    this.controls.dispose();
-  }
+    // Handle Resize
+    window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    const clock = new THREE.Clock();
+
+    function animate() {
+        requestAnimationFrame(animate);
+        const time = clock.getElapsedTime();
+
+        // Animate candles
+        candles.forEach((candle, i) => {
+            candle.position.y = candle.userData.baseY + Math.sin(time + candle.userData.offset) * 1.5;
+            candle.rotation.y = Math.sin(time * 0.5 + i) * 0.1;
+            candle.rotation.x = Math.cos(time * 0.3 + i) * 0.05;
+            
+            // Flicker light
+            const light = candle.children[2];
+            light.intensity = 2.5 + Math.sin(time * 15 + i) * 0.3;
+        });
+
+        // Animate sparks
+        const sparkPos = sparksGeometry.attributes.position.array;
+        for (let i = 0; i < sparksCount; i++) {
+            sparkPos[i * 3 + 1] += sparksVelocities[i].y; // Move up
+            sparkPos[i * 3] += sparksVelocities[i].x;     // Drift sideways
+            
+            // Reset to bottom if too high
+            if (sparkPos[i * 3 + 1] > 60) {
+                sparkPos[i * 3 + 1] = -60;
+                sparkPos[i * 3] = (Math.random() - 0.5) * 120;
+            }
+        }
+        sparksGeometry.attributes.position.needsUpdate = true;
+
+        // Animate petals/feathers
+        const petalPos = petalsGeometry.attributes.position.array;
+        for (let i = 0; i < petalsCount; i++) {
+            petalPos[i * 3 + 1] += petalsVelocities[i].y; // Move down
+            petalPos[i * 3] += petalsVelocities[i].x + Math.sin(time + i) * 0.01; // Flutter
+            
+            // Reset to top if too low
+            if (petalPos[i * 3 + 1] < -60) {
+                petalPos[i * 3 + 1] = 60;
+                petalPos[i * 3] = (Math.random() - 0.5) * 120;
+            }
+        }
+        petalsGeometry.attributes.position.needsUpdate = true;
+
+        // Animate mouse dust
+        const mPos = mouseDustGeometry.attributes.position.array;
+        const mLife = mouseDustGeometry.attributes.lifetime.array;
+        for (let i = 0; i < mouseDustCount; i++) {
+            if (mLife[i] > 0) {
+                mLife[i] -= 0.015; // Slowly fade out
+                mPos[i * 3] += mouseDustVelocities[i].x;
+                mPos[i * 3 + 1] += mouseDustVelocities[i].y;
+            } else if (mPos[i*3] !== 9999) {
+                mPos[i*3] = 9999; // Move out of view once dead
+            }
+        }
+        mouseDustGeometry.attributes.position.needsUpdate = true;
+        mouseDustGeometry.attributes.lifetime.needsUpdate = true;
+
+        renderer.render(scene, camera);
+    }
+
+    animate();
 }
